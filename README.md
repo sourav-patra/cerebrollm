@@ -97,7 +97,9 @@ Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. Co
 4. Ask: `engine/bin/cerebrollm ask "a question your notes answer"`. Check: the output is an answer followed by lines such as `OK  notes/guide.md`. A question your notes do not answer prints `Not in the sources.`
 5. If the reranker is not downloaded the command stops with an error that names the folder. Download it as described next, or add `--no-rerank`. Check: the same `ask` prints an answer or `Not in the sources.` instead of the error.
 
-After you edit notes, `engine/bin/cerebrollm index --changed` re-indexes only the files that changed. It stops with a message, and indexes nothing, when the state folder does not match the database or the database's identity cannot be read; [docs/DOCKER.md](docs/DOCKER.md#things-to-know) explains the recovery, and a full `engine/bin/cerebrollm index` always works.
+After you edit notes, `engine/bin/cerebrollm index --changed` re-indexes only the files that changed. 
+
+When the state folder holds a `docstore.json`, `--changed` refuses to run and indexes nothing in three cases: `state.json` names another database, `state.json` names a database and this connection's role cannot read the live identity, or the live table has no rows. A full `engine/bin/cerebrollm index` is the way out; [docs/DOCKER.md](docs/DOCKER.md#things-to-know) lists what it needs.
 
 ### The reranker
 
