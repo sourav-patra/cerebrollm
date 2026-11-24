@@ -70,7 +70,7 @@ Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. Co
 
 3. Complete "First ask" steps 1 and 2 below: your Markdown files in place, and a copy of the configuration with your rule. Without a file that matches a rule, the index stops with `refusing to index: the corpus scan found no files`. Check: `ls ~/cerebrollm-corpus/notes` lists your files and `tail -6 ~/cerebrollm.toml` shows the rule.
 4. In that copy of the configuration, replace `socket_dir` under `[postgres]` with `host = "127.0.0.1"` and `password_env = "CEREBROLLM_PG_PASSWORD"`, and set `state_dir = "~/.cerebrollm-docker"` so the new database has its own state (an existing socket index keeps its own). Check: the last line of `engine/bin/cerebrollm --config ~/cerebrollm.toml status` starts with `postgres connection: tcp 127.0.0.1:54329`.
-5. Run the first, full index: `engine/bin/cerebrollm --config ~/cerebrollm.toml index`. Check: `status` lists chunks for tier T2.
+5. Run the first, full index: `engine/bin/cerebrollm --config ~/cerebrollm.toml index`. Check: `engine/bin/cerebrollm --config ~/cerebrollm.toml status` shows a `T2` row (the tier of the rule in "First ask") with a chunk count above 0.
 
 ### First ask
 
@@ -97,7 +97,7 @@ Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. Co
 4. Ask: `engine/bin/cerebrollm ask "a question your notes answer"`. Check: the output is an answer followed by lines such as `OK  notes/guide.md`. A question your notes do not answer prints `Not in the sources.`
 5. If the reranker is not downloaded the command stops with an error that names the folder. Download it as described next, or add `--no-rerank`. Check: the same `ask` prints an answer or `Not in the sources.` instead of the error.
 
-After you edit notes, `engine/bin/cerebrollm index --changed` re-indexes only the files that changed.
+After you edit notes, `engine/bin/cerebrollm index --changed` re-indexes only the files that changed. It stops with a message, and indexes nothing, when the state folder does not match the database or the database's identity cannot be read; [docs/DOCKER.md](docs/DOCKER.md#things-to-know) explains the recovery, and a full `engine/bin/cerebrollm index` always works.
 
 ### The reranker
 
