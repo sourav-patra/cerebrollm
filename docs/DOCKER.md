@@ -13,9 +13,9 @@
    ```
 
    Check: `docker compose ps` lists `db` as `healthy`, and `docker compose port db 5432` prints `127.0.0.1:54329` (if it prints `0.0.0.0` or another address, stop the database with `docker compose down` and do not use it). Add the `export` line to your shell profile: cerebrollm reads the password from that variable and never from a file.
-3. Create the Python environment, as `engine/setup/user.sh` does: `python3.12 -m venv ~/.cerebrollm/venv && ~/.cerebrollm/venv/bin/pip install -r engine/requirements.txt`. Check: `(cd engine && ~/.cerebrollm/venv/bin/python -c "import cerebrollm")` prints nothing; the parentheses keep your shell in the clone.
+3. Create the Python environment, as `engine/setup/user.sh` does. On Ubuntu 24.04 install the venv package first (`sudo apt-get install -y python3.12-venv`; `engine/setup/root-ubuntu.sh` does this together with the host PostgreSQL, which you do not need here). Then run `python3.12 -m venv ~/.cerebrollm/venv && ~/.cerebrollm/venv/bin/pip install -r engine/requirements.txt`. Check: `(cd engine && ~/.cerebrollm/venv/bin/python -c "import cerebrollm")` prints nothing; the parentheses keep your shell in the clone.
 4. Pull the models (README step 4). Check: `ollama list` shows both.
-5. Copy the configuration and add your rule (README, "First ask", step 2). In that copy, replace the line `socket_dir = ...` under `[postgres]` with the two lines below, and give the Docker database its own state folder by changing `state_dir`:
+5. Put your Markdown files in place and copy the configuration with your rule (README, "First ask", steps 1 and 2); a full index stops with `refusing to index: the corpus scan found no files` when no file matches a rule. In that copy, replace the line `socket_dir = ...` under `[postgres]` with the two lines below, and give the Docker database its own state folder by changing `state_dir`:
 
    ```
    host = "127.0.0.1"
@@ -27,7 +27,7 @@
    ```
 
    `port = 54329` already matches the published port. Check, from the clone: the last line of `engine/bin/cerebrollm --config ~/cerebrollm.toml status` is `postgres connection: tcp 127.0.0.1:54329  user cerebrollm  password from $CEREBROLLM_PG_PASSWORD`.
-6. Build the index with a full run: `engine/bin/cerebrollm --config ~/cerebrollm.toml index`. Check: `status` lists chunks for your tier.
+6. Once step 5 is complete, build the index with a full run: `engine/bin/cerebrollm --config ~/cerebrollm.toml index`. Check: `status` lists chunks for your tier.
 
 ## Things to know
 
@@ -35,7 +35,7 @@
 - Never run plain `docker compose config` with the real password exported: it prints the interpolated `POSTGRES_PASSWORD`. To validate the file use `docker compose config --quiet`, which prints nothing on success.
 - PostgreSQL stores the password when it first creates the volume. Changing `CEREBROLLM_PG_PASSWORD` later does not change it; `docker compose down -v` deletes the volume (and the index in it), after which the next `up` uses the new value.
 - `docker compose down` stops the database and keeps the data. The index can always be rebuilt from your files with `cerebrollm index`.
-- The state folder (`state_dir`) holds `docstore.json`, the hashes of what one database contains, and `state.json`, which records that database's identity. `index --changed` uses them to skip unchanged files, so each database needs its own state folder. If a state folder written for another database is reused, or the database is empty while `docstore.json` exists, `index --changed` refuses with a message; run a full `cerebrollm index`, which rebuilds the table and replaces `docstore.json` in that folder.
+- The state folder (`state_dir`) holds `docstore.json`, the hashes of what one database contains, and `state.json`, which records that database's identity. `index --changed` uses them to skip unchanged files, so each database needs its own state folder. If a state folder written for another database is reused, if the database's identity cannot be read (the role lacks permission to run `pg_control_system()`) while `state.json` records one, or if the database is empty while `docstore.json` exists, `index --changed` refuses with a message; run a full `cerebrollm index`, which rebuilds the table and replaces `docstore.json` in that folder.
 - To go back to the socket database: in your configuration remove `host` and `password_env`, restore the `socket_dir` line and the original `state_dir`. The socket index and its state folder were not touched, because the Docker setup used its own `state_dir`. If you pointed the Docker database at the old `state_dir` instead, the next full index replaced its `docstore.json`: run a full `cerebrollm index` against the socket database to match it again.
 - The engine creates the `vector` extension on first use. This works because the image's `POSTGRES_USER` (`cerebrollm`) is a superuser.
 - Port 54329 is the engine's default. If another service uses it, change both the left side of `ports` in `docker-compose.yml` and `port` in your configuration.

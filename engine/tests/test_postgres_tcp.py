@@ -29,7 +29,7 @@ SECRET = "p@ss:w/rd#1 x"   # characters that must be percent-encoded in a URL
 
 def make(state_dir=None, **pg):
     """A Config from the shipped one with [postgres] keys replaced: socket_dir is dropped when host is given."""
-    data = copy.deepcopy(config.load().data)
+    data = copy.deepcopy(config.load(config.DEFAULT_CONFIG).data)
     if state_dir is not None:
         data["state_dir"] = str(state_dir)
     if "host" in pg:
@@ -40,7 +40,7 @@ def make(state_dir=None, **pg):
 
 class TestSocketIsTheDefault(unittest.TestCase):
     def test_shipped_config_is_a_socket_connection_with_the_same_url(self):
-        cfg = config.load()
+        cfg = config.load(config.DEFAULT_CONFIG)
         sock, port = cfg.pg["socket_dir"], cfg.pg["port"]
         self.assertIsNone(cfg.pg_host)
         self.assertEqual(cfg.sync_url, "postgresql+psycopg2://cerebrollm@/rag_local?host=%s&port=%s" % (sock, port))
@@ -49,13 +49,13 @@ class TestSocketIsTheDefault(unittest.TestCase):
         self.assertEqual(cfg.pg_connection_label(), "postgres connection: unix socket")
 
     def test_status_json_names_the_connection(self):
-        for cfg, label in ((config.load(), "postgres connection: unix socket"),
+        for cfg, label in ((config.load(config.DEFAULT_CONFIG), "postgres connection: unix socket"),
                            (make(host="127.0.0.1", port=5433), "postgres connection: tcp 127.0.0.1:5433")):
             with mock.patch("cerebrollm.store.read_state", lambda c: {}),                     mock.patch("cerebrollm.store.table_exists", lambda c: False):
                 self.assertTrue(status.collect(cfg)["connection"].startswith(label))
 
     def test_status_for_a_socket_keeps_its_folder_lines(self):
-        cfg = config.load()
+        cfg = config.load(config.DEFAULT_CONFIG)
         with mock.patch("cerebrollm.store.read_state", lambda c: {}), \
                 mock.patch("cerebrollm.store.table_exists", lambda c: False), \
                 mock.patch("cerebrollm.status.socket_dir_mode", lambda p: "0755"):
@@ -63,6 +63,31 @@ class TestSocketIsTheDefault(unittest.TestCase):
         self.assertIn("postgres connection: unix socket", text_out)
         self.assertIn("postgres socket folder: %s  mode 0755" % cfg.pg["socket_dir"], text_out)
         self.assertIn("WARNING: other local users can reach the database socket", text_out)
+
+
+class TestShippedConfigIsNotTheSelectedOne(unittest.TestCase):
+    """CEREBROLLM_CONFIG may select a TCP configuration; the tests about the shipped one must not follow it."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir=SCRATCH)
+        self.addCleanup(tmp.cleanup)
+        shipped = Path(config.DEFAULT_CONFIG).read_text()
+        lines = [("host = \"127.0.0.1\"" if line.startswith("socket_dir") else line) for line in shipped.splitlines()]
+        self.tcp_config = Path(tmp.name) / "tcp.toml"
+        self.tcp_config.write_text(chr(10).join(lines) + chr(10))
+        env = mock.patch.dict(os.environ, {"CEREBROLLM_CONFIG": str(self.tcp_config)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_the_selected_configuration_is_tcp(self):
+        self.assertEqual(config.load().pg_host, "127.0.0.1")   # the setup of these tests is real
+
+    def test_make_and_the_shipped_config_still_describe_a_socket_default(self):
+        cfg = make(host="127.0.0.1", port=5433)
+        self.assertEqual(cfg.pg_host, "127.0.0.1")
+        shipped = config.load(config.DEFAULT_CONFIG)
+        self.assertIsNone(shipped.pg_host)
+        self.assertIn("socket_dir", shipped.pg)
 
 
 class TestTcpConfig(unittest.TestCase):
@@ -110,19 +135,19 @@ class TestTcpConfig(unittest.TestCase):
                     make(host="127.0.0.1", port=54329, password_env=ENV)
 
     def test_host_with_socket_dir_is_refused(self):
-        data = copy.deepcopy(config.load().data)
+        data = copy.deepcopy(config.load(config.DEFAULT_CONFIG).data)
         data["postgres"]["host"] = "127.0.0.1"   # socket_dir is still there
         with self.assertRaisesRegex(ValueError, "both set"):
             config.Config(data, Path("test"))
 
     def test_neither_host_nor_socket_dir_is_refused(self):
-        data = copy.deepcopy(config.load().data)
+        data = copy.deepcopy(config.load(config.DEFAULT_CONFIG).data)
         del data["postgres"]["socket_dir"]
         with self.assertRaisesRegex(ValueError, "socket_dir .* or host"):
             config.Config(data, Path("test"))
 
     def test_password_env_without_host_is_refused(self):
-        data = copy.deepcopy(config.load().data)
+        data = copy.deepcopy(config.load(config.DEFAULT_CONFIG).data)
         data["postgres"]["password_env"] = ENV
         with self.assertRaisesRegex(ValueError, "password_env applies to a TCP"):
             config.Config(data, Path("test"))
@@ -435,6 +460,34 @@ class TestAgainstATcpCluster(unittest.TestCase):
                 indexer.run_index(cfg, changed=True)
             self.assertFalse(store.table_exists(cfg))   # nothing was written
 
+    def test_a_role_that_cannot_read_the_identity_is_refused_by_changed_index(self):
+        with store.sql(self.cfg) as cur:
+            cur.execute("create role limited_reader login password %s", (SECRET,))
+            # as on a server whose administrator withheld the function: other roles lose it, this cluster's
+            # superuser keeps it
+            cur.execute("revoke execute on function pg_control_system() from public")
+        self.addCleanup(self.restore_server)
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+            root, state = Path(tmp) / "corpus", Path(tmp) / "state"
+            root.mkdir()
+            (root / "a.md").write_text("# A" + chr(10) * 2 + "some text" + chr(10))
+            cfg = make(state_dir=state, host="127.0.0.1", port=self.port, password_env=ENV, database="postgres",
+                       user="limited_reader", table="identity_guard_test")
+            cfg.roots = {"fx": {"name": "fx", "kind": "dir", "path": str(root), "ref": "file"}}
+            cfg.rules = [{"root": "fx", "glob": "**/*.md", "tier": "T2", "status": "current"}]
+            self.assertIsNone(store.database_identity(cfg))   # the server hides it from this role
+            state.mkdir()
+            SimpleDocumentStore().persist(str(cfg.docstore_path))
+            store.write_state(cfg, database_identity=store.database_identity(self.cfg))   # recorded by a role that could read it
+            with self.assertRaisesRegex(SystemExit, "cannot be verified"):
+                indexer.run_index(cfg, changed=True)
+            self.assertEqual(store.read_state(cfg)["database_identity"], store.database_identity(self.cfg))
+
+    def restore_server(self):
+        with store.sql(self.cfg) as cur:
+            cur.execute("grant execute on function pg_control_system() to public")
+            cur.execute("drop role if exists limited_reader")
+
 
 class TestStateMatchesDatabase(unittest.TestCase):
     """indexer.check_state_matches_database with the database replaced by fakes."""
@@ -465,7 +518,14 @@ class TestStateMatchesDatabase(unittest.TestCase):
     def test_a_matching_or_unidentified_database_with_rows_passes(self):
         self.check(docstore=True, stored="1/rag_local", live="1/rag_local", rows=40)
         self.check(docstore=True, stored=None, live="1/rag_local", rows=40)   # older state.json: nothing to compare
-        self.check(docstore=True, stored="1/rag_local", live=None, rows=40)   # the server hides its identity
+
+    def test_a_recorded_identity_that_cannot_be_read_is_refused_whatever_the_row_count(self):
+        for rows in (0, 40):
+            with self.assertRaisesRegex(SystemExit, "cannot be verified.*full `cerebrollm index`"):
+                self.check(docstore=True, stored="1/rag_local", live=None, rows=rows)
+
+    def test_no_recorded_identity_passes_when_the_live_one_is_hidden_too(self):
+        self.check(docstore=True, stored=None, live=None, rows=40)   # nothing to compare on either side
 
     def test_no_docstore_means_nothing_to_check(self):
         self.check(docstore=False, stored="1/x", live="2/x", rows=0)

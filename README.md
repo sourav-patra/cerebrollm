@@ -67,7 +67,10 @@ Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. Co
    ```
 
    Check: `docker compose ps` lists `db` as `healthy`, and `docker compose port db 5432` prints `127.0.0.1:54329`. Do not run plain `docker compose config`: it prints the password.
-3. In your copy of the configuration ("First ask", step 2), replace `socket_dir` under `[postgres]` with `host = "127.0.0.1"` and `password_env = "CEREBROLLM_PG_PASSWORD"`, and set `state_dir = "~/.cerebrollm-docker"` so the new database has its own state (an existing socket index keeps its own). Check: the last line of `engine/bin/cerebrollm --config ~/cerebrollm.toml status` starts with `postgres connection: tcp 127.0.0.1:54329`. Then run the first, full `engine/bin/cerebrollm --config ~/cerebrollm.toml index`.
+
+3. Complete "First ask" steps 1 and 2 below: your Markdown files in place, and a copy of the configuration with your rule. Without a file that matches a rule, the index stops with `refusing to index: the corpus scan found no files`. Check: `ls ~/cerebrollm-corpus/notes` lists your files and `tail -6 ~/cerebrollm.toml` shows the rule.
+4. In that copy of the configuration, replace `socket_dir` under `[postgres]` with `host = "127.0.0.1"` and `password_env = "CEREBROLLM_PG_PASSWORD"`, and set `state_dir = "~/.cerebrollm-docker"` so the new database has its own state (an existing socket index keeps its own). Check: the last line of `engine/bin/cerebrollm --config ~/cerebrollm.toml status` starts with `postgres connection: tcp 127.0.0.1:54329`.
+5. Run the first, full index: `engine/bin/cerebrollm --config ~/cerebrollm.toml index`. Check: `status` lists chunks for tier T2.
 
 ### First ask
 

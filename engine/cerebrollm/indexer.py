@@ -60,11 +60,21 @@ def check_state_matches_database(cfg):
     """`index --changed` skips every file whose hash is in docstore.json, so that file must describe the
     live table. Refuse when the state folder was written for another database (the identity in state.json
     differs), or when the live table has no rows while docstore.json lists documents (a new, empty
-    database, for example after moving from the socket to the Docker database with the same state_dir)."""
+    database, for example after moving from the socket to the Docker database with the same state_dir).
+    When state.json records an identity that the live database does not show (the connection's role may not
+    run pg_control_system()), the two cannot be compared and rows in the live table do not show that they
+    belong to the recorded database, so that is refused as well."""
     if not cfg.docstore_path.exists():
         return
     stored, live = store.read_state(cfg).get("database_identity"), store.database_identity(cfg)
-    if (stored and live and stored != live) or store.row_count(cfg, cfg.data_table) == 0:
+    if stored and live is None:
+        raise SystemExit(
+            "refusing --changed: state.json records the database %s, and the identity of this database "
+            "cannot be verified (the connection's role may not run pg_control_system()), so unchanged files "
+            "could be skipped and never indexed. Run a full `cerebrollm index`; it rebuilds the table and "
+            "replaces docstore.json. To use another database with its own index, give it its own state_dir."
+            % stored)
+    if (stored and stored != live) or store.row_count(cfg, cfg.data_table) == 0:
         raise SystemExit(
             "refusing --changed: %s describes a different database, or this database has no index yet, so "
             "unchanged files would be skipped and never indexed. Run a full `cerebrollm index`; it rebuilds "
