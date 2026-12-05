@@ -99,7 +99,7 @@ Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. Th
 
 After you edit notes, `engine/bin/cerebrollm index --changed` re-indexes only the files that changed.
 
-When the state folder holds a `docstore.json`, `--changed` refuses to run and indexes nothing in three cases: `state.json` names another database, `state.json` names a database and this connection's role cannot read the live identity, or the live table has no rows. A full `engine/bin/cerebrollm index` is the way out; [docs/DOCKER.md](docs/DOCKER.md#things-to-know) lists what it needs.
+When the state folder holds a `docstore.json`, `--changed` refuses to run and indexes nothing in three cases: `state.json` names another database, `state.json` names a database and this connection's role cannot read the live identity, or the configured index table is missing or empty. A full `engine/bin/cerebrollm index` is the way out; [docs/DOCKER.md](docs/DOCKER.md#things-to-know) lists what it needs.
 
 ### The reranker
 

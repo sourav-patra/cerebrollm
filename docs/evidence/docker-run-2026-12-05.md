@@ -23,6 +23,8 @@ Differences from the guide:
 - `docker compose -p cl-run up -d --wait` in place of `docker compose up -d --wait`, so that the database used a new volume and not the one the earlier run left under the project name `cerebrollm`.
 - `docker compose ps --format '{{.Service}} {{.Status}}'` in place of plain `docker compose ps`.
 - The password was set with PowerShell `$env:CEREBROLLM_PG_PASSWORD = ...`, not with Bash `export`.
+- Every `cerebrollm` command passed `--config ~/cerebrollm.toml`; `CEREBROLLM_CONFIG` was not exported (README "First ask", step 2).
+- The connection line was read with `status | tail -1`, not from the last line of an unpiped `status`; the full unpiped `status` appears later in the same transcript.
 - Checks beyond the guide's steps 5 and 6: `search`, `verify`, `index --changed`, and a wrong-password `status`. The wrong-password step was run three times, as the transcript explains.
 
 ### PowerShell side
@@ -179,7 +181,7 @@ Note on the two re-runs that name `out.txt`: the displayed command is not the co
 
 ## Run 2: the plain startup on an existing volume
 
-Differences from the guide: the machine already held the volume `cerebrollm_cerebrollm-pgdata` from an earlier run, so this run reused it. This is the case "a second clone's `docker compose up` reuses the existing database and the password stored in it" in "Things to know". The three Compose commands of guide step 2 (`docker compose up -d --wait`, `docker compose ps`, `docker compose port db 5432`) ran as written, without `-p`. The differences are that the password was set with PowerShell `$env:CEREBROLLM_PG_PASSWORD = ...` and not Bash `export`, and that it was the existing volume's password and not a newly chosen one. Only the connection line of `status` was checked from WSL: no files or rule were prepared, and `index`, `search` and `verify` were not repeated. This run does not show a plain `up` on a fresh volume.
+Differences from the guide: the machine already held the volume `cerebrollm_cerebrollm-pgdata` from an earlier run, so this run reused it. This is the case "a second clone's `docker compose up` reuses the existing database and the password stored in it" in "Things to know". The three Compose commands of guide step 2 (`docker compose up -d --wait`, `docker compose ps`, `docker compose port db 5432`) ran as written, without `-p`. The differences are that the password was set with PowerShell `$env:CEREBROLLM_PG_PASSWORD = ...` and not Bash `export`, and that it was the existing volume's password and not a newly chosen one. The same two substitutions apply to the WSL side: `--config ~/cerebrollm.toml` was passed and `CEREBROLLM_CONFIG` was not exported, and the connection line was read with `status | tail -1`; no unpiped `status` was run. Only the connection line of `status` was checked from WSL: no files or rule were prepared, and `index`, `search` and `verify` were not repeated. This run does not show a plain `up` on a fresh volume.
 
 ### PowerShell side
 
