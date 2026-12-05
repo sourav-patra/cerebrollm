@@ -2,7 +2,17 @@
 
 This page records two runs of the database part of the [Docker guide](../DOCKER.md) on 2026-12-05. Both used commit `d47da1e`, an ancestor of the head of this branch, exported with `git archive` into a fresh folder. Each run has a PowerShell transcript (`docker compose`) and a WSL transcript (`cerebrollm`), copied below as recorded.
 
-What the transcripts show directly: Docker Engine 29.9.2, Compose v5.6.1, Ubuntu 24.04 (named in the WSL headers), the embedding model `qwen3-embedding:0.6b` (in the `status` output), and every command with its output and exit code. What comes from the operator's setup notes, not from the transcripts: Windows 11 with Docker Desktop, the existing Python virtual environment, the model having been pulled beforehand, the earlier run whose volume the machine still held under the fixed project name `cerebrollm` (see ["Things to know"](../DOCKER.md#things-to-know)), and that both shells took the password from one value.
+What the transcripts show directly: Docker Engine 29.9.2, Compose v5.6.1, Ubuntu 24.04 (named in the WSL headers), the embedding model `qwen3-embedding:0.6b` (in the `status` output), and every command with its output.
+
+Setup, as reported by the operator (not shown by the transcripts):
+
+- Windows 11 with Docker Desktop.
+- `docker compose` ran from Windows PowerShell; `cerebrollm` ran from WSL Ubuntu 24.04.
+- An existing Python virtual environment, with Ollama and `qwen3-embedding:0.6b` already present.
+- Both shells read the test password from one file.
+- Run 2 reused the volume an earlier run had left under the project name `cerebrollm` (see ["Things to know"](../DOCKER.md#things-to-know)), with the password that volume was created with.
+
+Exit codes: a command's `[exit N]` line follows its output, except for the `export` lines in the WSL transcripts, which are labels and have no exit code. When a command is piped to `tail -1` (`status | tail -1`, and the first wrong-password attempt), `[exit N]` is the exit status of `tail`, not of `cerebrollm`. The first wrong-password attempt shows the limit: blank output and exit 0, while the re-run without a pipe reports exit 1.
 
 Edits to the transcripts: the byte-order mark was removed, Windows line endings became LF, spaces at the end of lines were removed from the PowerShell transcripts, and the blank line at the end of three transcripts was dropped. Nothing else was changed.
 
@@ -12,6 +22,7 @@ Differences from the guide:
 
 - `docker compose -p cl-run up -d --wait` in place of `docker compose up -d --wait`, so that the database used a new volume and not the one the earlier run left under the project name `cerebrollm`.
 - `docker compose ps --format '{{.Service}} {{.Status}}'` in place of plain `docker compose ps`.
+- The password was set with PowerShell `$env:CEREBROLLM_PG_PASSWORD = ...`, not with Bash `export`.
 - Checks beyond the guide's steps 5 and 6: `search`, `verify`, `index --changed`, and a wrong-password `status`. The wrong-password step was run three times, as the transcript explains.
 
 ### PowerShell side
@@ -164,11 +175,11 @@ $ CEREBROLLM_PG_PASSWORD=wrong engine/bin/cerebrollm --config ~/cerebrollm.toml 
 psycopg2.OperationalError: connection to server at "127.0.0.1", port 54329 failed: FATAL:  password authentication failed for user "cerebrollm"
 ```
 
-Note on the last command: the transcript shows `out.txt`, but the script wrote the output to a temporary file in another folder, read the last line from it, and removed it afterwards. The exit code and the printed line are what the script observed. The same holds for the two earlier re-runs that name `out.txt`.
+Note on the two re-runs that name `out.txt`: the displayed command is not the command that ran. Both re-runs came from one script file; its first version was overwritten by the second, so only the final version survives. The surviving script shows the final re-run redirecting to a temporary file outside the clone, printing `[exit $?]`, printing the last non-blank line with `grep -v "^$" | tail -1`, and removing the file afterwards. For the first re-run the operator states that it also redirected to a temporary file outside the clone, printed `[exit $?]` and removed the file afterwards, and that it printed the file's last line, which was blank; that version of the script is not available.
 
 ## Run 2: the plain startup on an existing volume
 
-Differences from the guide: the machine already held the volume `cerebrollm_cerebrollm-pgdata` from an earlier run, so this run reused it, and the password exported was the one that volume was created with. This is the case "a second clone's `docker compose up` reuses the existing database and the password stored in it" in "Things to know". The commands of guide step 2 ran as written, without `-p`. Only the connection line of `status` was checked from WSL: no files or rule were prepared, and `index`, `search` and `verify` were not repeated. This run does not show a plain `up` on a fresh volume.
+Differences from the guide: the machine already held the volume `cerebrollm_cerebrollm-pgdata` from an earlier run, so this run reused it. This is the case "a second clone's `docker compose up` reuses the existing database and the password stored in it" in "Things to know". The three Compose commands of guide step 2 (`docker compose up -d --wait`, `docker compose ps`, `docker compose port db 5432`) ran as written, without `-p`. The differences are that the password was set with PowerShell `$env:CEREBROLLM_PG_PASSWORD = ...` and not Bash `export`, and that it was the existing volume's password and not a newly chosen one. Only the connection line of `status` was checked from WSL: no files or rule were prepared, and `index`, `search` and `verify` were not repeated. This run does not show a plain `up` on a fresh volume.
 
 ### PowerShell side
 
