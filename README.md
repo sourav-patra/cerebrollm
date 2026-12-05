@@ -56,7 +56,7 @@ The commands below are the ones the author ran; the first `index` and `ask` on a
 
 ### PostgreSQL in Docker
 
-Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. Compose startup, container health and these steps have not been run on Docker yet; tests cover the client side against a stand-in cluster. [docs/DOCKER.md](docs/DOCKER.md) has the full list.
+Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. These steps were run once on Docker Desktop (Engine 29.9.2) with an existing Python environment; a clean machine was not tested, and tests cover the client side against a stand-in cluster. [docs/DOCKER.md](docs/DOCKER.md) has what was and was not run.
 
 1. Install Docker Engine 28.0.0 or newer with Compose v2: older Engines can expose a port published on 127.0.0.1 to your network segment. Check: `docker version --format '{{.Server.Version}}'` prints 28.0.0 or higher.
 2. From the clone, start the database. It keeps its data in a Docker volume:
