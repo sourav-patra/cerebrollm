@@ -54,6 +54,24 @@ The commands below are the ones the author ran; the first `index` and `ask` on a
 4. Pull the models: `ollama pull qwen3-embedding:0.6b` and `ollama pull gpt-oss:20b`. Check: `ollama list` shows both.
 5. Without the clone, `pip install cerebrollm` (or `pip install "cerebrollm[rerank]"` for the reranker) gives the same commands; steps 2, 3 and 4 still apply, and `engine/setup/user.sh` shows the PostgreSQL commands. Check: `cerebrollm --help` lists the commands.
 
+### PostgreSQL in Docker
+
+Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. The database part was run on Docker Desktop (Engine 29.9.2), not every step, and the plain `docker compose up -d --wait` below only on an existing volume; [docs/DOCKER.md](docs/DOCKER.md) and its [run record](docs/evidence/docker-run-2026-12-05.md) say what was and was not run.
+
+1. Install Docker Engine 28.0.0 or newer with Compose v2: older Engines can expose a port published on 127.0.0.1 to your network segment. Check: `docker version --format '{{.Server.Version}}'` prints 28.0.0 or higher.
+2. From the clone, start the database. It keeps its data in a Docker volume:
+
+   ```
+   export CEREBROLLM_PG_PASSWORD="choose-a-password"
+   docker compose up -d --wait
+   ```
+
+   Check: `docker compose ps` lists `db` as `healthy`, and `docker compose port db 5432` prints `127.0.0.1:54329`. Do not run plain `docker compose config`: it prints the password.
+
+3. Complete "First ask" steps 1 and 2 below: your Markdown files in place, and a copy of the configuration with your rule. Without a file that matches a rule, the index stops with `refusing to index: the corpus scan found no files`. Check: `ls ~/cerebrollm-corpus/notes` lists your files and `tail -6 ~/cerebrollm.toml` shows the rule.
+4. In that copy of the configuration, replace `socket_dir` under `[postgres]` with `host = "127.0.0.1"` and `password_env = "CEREBROLLM_PG_PASSWORD"`, and set `state_dir = "~/.cerebrollm-docker"` so the new database has its own state (an existing socket index keeps its own). Check: the last line of `engine/bin/cerebrollm --config ~/cerebrollm.toml status` starts with `postgres connection: tcp 127.0.0.1:54329`.
+5. Run the first, full index: `engine/bin/cerebrollm --config ~/cerebrollm.toml index`. Check: `engine/bin/cerebrollm --config ~/cerebrollm.toml status` shows a `T2` row (the tier of the rule in "First ask") with a chunk count above 0.
+
 ### First ask
 
 1. Put your Markdown files in `~/cerebrollm-corpus/notes/`. Check: `ls ~/cerebrollm-corpus/notes` lists them.
@@ -80,6 +98,8 @@ The commands below are the ones the author ran; the first `index` and `ask` on a
 5. If the reranker is not downloaded the command stops with an error that names the folder. Download it as described next, or add `--no-rerank`. Check: the same `ask` prints an answer or `Not in the sources.` instead of the error.
 
 After you edit notes, `engine/bin/cerebrollm index --changed` re-indexes only the files that changed.
+
+When the state folder holds a `docstore.json`, `--changed` refuses to run and indexes nothing in three cases: `state.json` names another database, `state.json` names a database and this connection's role cannot read the live identity, or the configured index table is missing or empty. A full `engine/bin/cerebrollm index` is the way out; [docs/DOCKER.md](docs/DOCKER.md#things-to-know) lists what it needs.
 
 ### The reranker
 
@@ -185,6 +205,7 @@ Only Markdown files are indexed. The gate checks that a quote exists in the file
 |---|---|
 | see every measured number, the evaluation method and all limits | [docs/RESULTS.md](docs/RESULTS.md) |
 | fix an install or indexing error | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
+| run PostgreSQL in Docker | [docs/DOCKER.md](docs/DOCKER.md) |
 | use each command and its options | [engine/README.md](engine/README.md) |
 | find a file, or learn what was withheld from this repository | [docs/REPOSITORY.md](docs/REPOSITORY.md) |
 | read the locked design: [PRD](docs/design/PRD-cerebrollm-2026-10-30.md), [TRD](docs/design/TRD-cerebrollm-2026-10-30.md), [LLD](docs/design/LLD-cerebrollm-2026-10-30.md), [POLICY](docs/design/POLICY-cerebrollm-2026-10-30.md) | `docs/LOCKS.md` holds the hash of each (locked 2026-10-30); `SECURITY.md`, `CONTRIBUTING.md`, `docs/DATA.md`, `docs/RELEASING.md` and `docs/GOVERNANCE.md` come from the POLICY |
