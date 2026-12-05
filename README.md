@@ -56,9 +56,7 @@ The commands below are the ones the author ran; the first `index` and `ask` on a
 
 ### PostgreSQL in Docker
 
-Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. The database part was run once on Docker Desktop (Engine 29.9.2): Compose start-up, the health and port checks, and `status`, `index`, `search`, `verify` and `index --changed` from WSL.
-
-The Python environment (step 3 above) used an existing environment, so that step was not run, and a clean machine was not tested. [docs/DOCKER.md](docs/DOCKER.md) and its [run record](docs/evidence/docker-run-2026-12-05.md) say what was and was not run.
+Use Docker for the database instead of the PostgreSQL parts of steps 2 and 3. The database part was run once on Docker Desktop (Engine 29.9.2), not every step; [docs/DOCKER.md](docs/DOCKER.md) and its [run record](docs/evidence/docker-run-2026-12-05.md) say what was and was not run.
 
 1. Install Docker Engine 28.0.0 or newer with Compose v2: older Engines can expose a port published on 127.0.0.1 to your network segment. Check: `docker version --format '{{.Server.Version}}'` prints 28.0.0 or higher.
 2. From the clone, start the database. It keeps its data in a Docker volume:
@@ -99,7 +97,7 @@ The Python environment (step 3 above) used an existing environment, so that step
 4. Ask: `engine/bin/cerebrollm ask "a question your notes answer"`. Check: the output is an answer followed by lines such as `OK  notes/guide.md`. A question your notes do not answer prints `Not in the sources.`
 5. If the reranker is not downloaded the command stops with an error that names the folder. Download it as described next, or add `--no-rerank`. Check: the same `ask` prints an answer or `Not in the sources.` instead of the error.
 
-After you edit notes, `engine/bin/cerebrollm index --changed` re-indexes only the files that changed. 
+After you edit notes, `engine/bin/cerebrollm index --changed` re-indexes only the files that changed.
 
 When the state folder holds a `docstore.json`, `--changed` refuses to run and indexes nothing in three cases: `state.json` names another database, `state.json` names a database and this connection's role cannot read the live identity, or the live table has no rows. A full `engine/bin/cerebrollm index` is the way out; [docs/DOCKER.md](docs/DOCKER.md#things-to-know) lists what it needs.
 

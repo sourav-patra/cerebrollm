@@ -1,95 +1,164 @@
 # Docker quick-start run, 2026-12-05
 
-One run of the database part of the [Docker guide](../DOCKER.md) on commit `ab974c8` of this branch, exported into a fresh folder. This page is the record of that run, from the operator's log, with machine paths, user names and the password removed. It is not a run of the whole guide: see "Not run" at the end.
+One run of the database part of the [Docker guide](../DOCKER.md) on commit `d47da1e`, an ancestor of the head of this branch, exported with `git archive` into a fresh folder, on 2026-12-05. Setup: Windows 11 with Docker Desktop (Engine 29.9.2, Compose v5.6.1). `docker compose` ran from PowerShell; `cerebrollm` ran from WSL Ubuntu 24.04 with an existing Python virtual environment and Ollama with `qwen3-embedding:0.6b` already pulled. The one departure from the guide is `-p cl-run`, used because this machine still holds the volume of an earlier run under the fixed project name `cerebrollm` (see ["Things to know"](../DOCKER.md#things-to-know)).
 
-Setup: Windows 11 with Docker Desktop (Engine 29.9.2, Compose v5.6.1). `docker compose` ran from Windows. The `cerebrollm` commands ran from WSL Ubuntu 24.04 in an existing Python virtual environment, with Ollama and `qwen3-embedding:0.6b` already installed. The configuration file was prepared beforehand: TCP settings as in step 5 of the guide and 20 rules (the guide's example has one). `CEREBROLLM_PG_PASSWORD` was set in both shells from one value: both read the password from the same file.
+Below are the two transcripts as recorded, one per shell, with exit codes. The password is shown as a placeholder. Spaces at the end of lines were removed; nothing else was changed.
 
-## 1. Validate the file
-
-```
-docker compose config --quiet                # with a dummy password exported: no output, exit 0
-docker compose config --quiet                # with the variable unset: exit 1
-```
-
-The unset case printed:
+## PowerShell side
 
 ```
+# Transcript, Windows PowerShell side, tree d47da1e exported to a fresh folder, 2026-12-05T17:31:42.7702698+05:30
+
+PS> docker version --format '{{.Server.Version}}'
+29.9.2
+[exit 0]
+
+PS> docker compose version
+Docker Compose version v5.6.1
+[exit 0]
+
+PS> $env:CEREBROLLM_PG_PASSWORD = "dummy"; docker compose config --quiet
+[exit 0]
+
+PS> (variable unset) docker compose config --quiet
 error while interpolating services.db.environment.POSTGRES_PASSWORD: required variable CEREBROLLM_PG_PASSWORD is missing a value: export CEREBROLLM_PG_PASSWORD first, it becomes the database password
+[exit 1]
+
+PS> $env:CEREBROLLM_PG_PASSWORD = "<test password>"; docker compose -p cl-run up -d --wait
+ Network cl-run_default Creating
+ Volume cl-run_cerebrollm-pgdata Creating
+ Network cl-run_default Creating
+ Volume cl-run_cerebrollm-pgdata Creating
+ Volume cl-run_cerebrollm-pgdata Created
+ Volume cl-run_cerebrollm-pgdata Created
+ Network cl-run_default Created
+ Network cl-run_default Created
+ Container cl-run-db-1 Creating
+ Container cl-run-db-1 Created
+ Container cl-run-db-1 Starting
+ Container cl-run-db-1 Started
+ Container cl-run-db-1 Waiting
+ Container cl-run-db-1 Healthy
+[exit 0]
+
+PS> docker compose -p cl-run ps --format '{{.Service}} {{.Status}}'
+db Up 6 seconds (healthy)
+[exit 0]
+
+PS> docker compose -p cl-run port db 5432
+127.0.0.1:54329
+[exit 0]
 ```
 
-## 2. Start the database
-
-The compose file says `name: cerebrollm`, so a plain `docker compose up -d --wait` reused the project and the volume (`cerebrollm_cerebrollm-pgdata`) that an earlier run on this machine had left. That container was stopped (its data kept) and the run was repeated under another project name, so that it used a new volume:
+## WSL side
 
 ```
-docker compose -p cl-ab974c8 up -d --wait
-```
+# Transcript, WSL Ubuntu 24.04 side (test user home), from the clone; 2026-12-05T12:02:15Z
 
-- First attempt: exit 1. Port 54329 was still held by the stopped project's container, because `docker compose stop` had not stopped it. That container was stopped with `docker stop`, and the command was run again.
-- Second attempt: exit 0, `docker compose ps` showed `db` as `Up 11 seconds (healthy)`. The volume was `cl-ab974c8_cerebrollm-pgdata`.
+$ mkdir -p ~/cerebrollm-corpus/notes && printf "# Release notes\n\nThe lighthouse keeper logs the weather at dawn every day.\n" > ~/cerebrollm-corpus/notes/note.md && ls ~/cerebrollm-corpus/notes
+note.md
+[exit 0]
 
-## 3. Port check
+$ cp engine/cerebrollm.toml ~/cerebrollm.toml && printf "\n[[rule]]\nroot = \"notes\"\nglob = \"notes/**/*.md\"\ntier = \"T2\"\nstatus = \"current\"\n" >> ~/cerebrollm.toml && tail -6 ~/cerebrollm.toml
 
-```
-docker compose -p cl-ab974c8 port db 5432
-```
+[[rule]]
+root = "notes"
+glob = "notes/**/*.md"
+tier = "T2"
+status = "current"
+[exit 0]
 
-It printed `:0`: the container was healthy but `127.0.0.1:54329` was not published (the container's published ports were empty). The cause was not determined. The earlier container had exited 23 seconds before, but the log does not show that this was the reason. The container was recreated once:
+$ sed -i -e "s|^socket_dir = .*|host = \"127.0.0.1\"\npassword_env = \"CEREBROLLM_PG_PASSWORD\"|" -e "s|^state_dir = .*|state_dir = \"~/.cerebrollm-docker\"|" ~/cerebrollm.toml && grep -nE "^(host|password_env|port|state_dir) " ~/cerebrollm.toml
+6:state_dir = "~/.cerebrollm-docker"
+10:host = "127.0.0.1"
+11:password_env = "CEREBROLLM_PG_PASSWORD"
+12:port = 54329
+[exit 0]
 
-```
-docker compose -p cl-ab974c8 down
-docker compose -p cl-ab974c8 up -d --wait
-docker compose -p cl-ab974c8 port db 5432
-```
+$ export CEREBROLLM_PG_PASSWORD="<the same test password as on the Windows side>"
 
-Result: `db` healthy after 6 seconds, and the check printed `127.0.0.1:54329`.
+$ engine/bin/cerebrollm --config ~/cerebrollm.toml status | tail -1
+postgres connection: tcp 127.0.0.1:54329  user cerebrollm  password from $CEREBROLLM_PG_PASSWORD
+[exit 0]
 
-## 4. The cerebrollm commands
+$ engine/bin/cerebrollm --config ~/cerebrollm.toml index
+{
+  "mode": "full",
+  "duration_s": 3.3,
+  "documents": 1,
+  "chunks_embedded": 1,
+  "chunks_located": 1,
+  "chunks_per_min": 18,
+  "skipped_rule": {},
+  "skipped_secret": [],
+  "no_rule": 0,
+  "files_seen": 1,
+  "duplicates_collapsed": 0
+}
+[exit 0]
 
-Run from the clone, in WSL, with `--config` pointing at the prepared file:
-
-```
-engine/bin/cerebrollm --config ~/cerebrollm.toml status
-```
-
-Last line: `postgres connection: tcp 127.0.0.1:54329  user cerebrollm  password from $CEREBROLLM_PG_PASSWORD`
-
-```
-engine/bin/cerebrollm --config ~/cerebrollm.toml index
-```
-
-Exit 0. The corpus was one Markdown note, `notes/shared/note.md`, which holds the heading "# Release notes" and the line "The lighthouse keeper logs the weather at dawn every day.", under one rule. `status` afterwards:
-
-```
+$ engine/bin/cerebrollm --config ~/cerebrollm.toml status
+cerebrollm status  domain=org  table=chunks
+documents 1  chunks 1
 tier status      documents  chunks
 T2   current             1       1
+indexed from never-index paths: 0
+skipped by rule: 0  {}
+skipped by secret scan: 0
 files seen 1  matched no tier rule 0  duplicate paths collapsed 0
-last index: 2026-12-05T11:41:59+0000  mode=full  duration=6.1s  chunks embedded=1
+last index: 2026-12-05T12:02:21+0000  mode=full  duration=3.3s  chunks embedded=1
 embedding model: qwen3-embedding:0.6b  digest: ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d  num_ctx: 8192
-```
+postgres connection: tcp 127.0.0.1:54329  user cerebrollm  password from $CEREBROLLM_PG_PASSWORD
+[exit 0]
 
-```
-engine/bin/cerebrollm --config ~/cerebrollm.toml search "lighthouse weather"
-#1 score=0.0385 T2 current shared/note.md L1-3@file shared | Release notes sha=9056401b66b9
+$ engine/bin/cerebrollm --config ~/cerebrollm.toml search "lighthouse weather"
+#1 score=0.0385 T2 current notes/note.md L1-3@file notes | Release notes sha=9056401b66b9
+# Release notes
 
-engine/bin/cerebrollm --config ~/cerebrollm.toml verify shared/note.md "The lighthouse keeper logs the weather at dawn every day."
-OK  shared/note.md@file sha256 9056401b66b9
+The lighthouse keeper logs the weather at dawn every day.
 
-engine/bin/cerebrollm --config ~/cerebrollm.toml index --changed
-```
+[exit 0]
 
-`index --changed` exited 0.
+$ engine/bin/cerebrollm --config ~/cerebrollm.toml verify notes/note.md "The lighthouse keeper logs the weather at dawn every day."
+OK  notes/note.md@file sha256 9056401b66b9
+[exit 0]
 
-## 5. Wrong password
+$ engine/bin/cerebrollm --config ~/cerebrollm.toml index --changed
+{
+  "mode": "changed",
+  "duration_s": 0.2,
+  "documents": 1,
+  "chunks_embedded": 0,
+  "chunks_located": 0,
+  "chunks_per_min": 0,
+  "skipped_rule": {},
+  "skipped_secret": [],
+  "no_rule": 0,
+  "files_seen": 1,
+  "duplicates_collapsed": 0
+}
+[exit 0]
 
-With `CEREBROLLM_PG_PASSWORD=wrong` set for the command, `status` exited 1. It printed a Python traceback that ends with:
+$ CEREBROLLM_PG_PASSWORD=wrong engine/bin/cerebrollm --config ~/cerebrollm.toml status 2>&1 | tail -1
 
-```
+[exit 0]
+
+
+(re-run of the wrong-password step without a pipe, same database, same configuration)
+$ CEREBROLLM_PG_PASSWORD=wrong engine/bin/cerebrollm --config ~/cerebrollm.toml status > out.txt 2>&1; echo "[exit $?]"; tail -1 out.txt
+[exit 1]
+
+(the last line of the output is blank; run again printing the last non-blank line)
+$ CEREBROLLM_PG_PASSWORD=wrong engine/bin/cerebrollm --config ~/cerebrollm.toml status > out.txt 2>&1; echo "[exit $?]"; grep -v "^$" out.txt | tail -1
+[exit 1]
 psycopg2.OperationalError: connection to server at "127.0.0.1", port 54329 failed: FATAL:  password authentication failed for user "cerebrollm"
 ```
 
 ## Not run
 
-- Step 3 of the guide (creating the Python environment): an existing environment was used, so its check was not run.
+- Step 3 of the guide (creating the Python environment): an existing environment was used.
 - Step 4 (pulling the models): the models were already present.
-- A clean machine, Docker Engine on Linux without Docker Desktop, and `docker compose down -v` followed by a new password.
+- A clean machine.
+- Docker Engine on Linux without Docker Desktop.
+- `docker compose down -v` followed by a new password.
+- A plain `docker compose up` without `-p`.
