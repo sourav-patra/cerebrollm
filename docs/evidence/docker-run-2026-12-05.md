@@ -1,10 +1,20 @@
 # Docker quick-start run, 2026-12-05
 
-One run of the database part of the [Docker guide](../DOCKER.md) on commit `d47da1e`, an ancestor of the head of this branch, exported with `git archive` into a fresh folder, on 2026-12-05. Setup: Windows 11 with Docker Desktop (Engine 29.9.2, Compose v5.6.1). `docker compose` ran from PowerShell; `cerebrollm` ran from WSL Ubuntu 24.04 with an existing Python virtual environment and Ollama with `qwen3-embedding:0.6b` already pulled. The one departure from the guide is `-p cl-run`, used because this machine still holds the volume of an earlier run under the fixed project name `cerebrollm` (see ["Things to know"](../DOCKER.md#things-to-know)).
+This page records two runs of the database part of the [Docker guide](../DOCKER.md) on 2026-12-05. Both used commit `d47da1e`, an ancestor of the head of this branch, exported with `git archive` into a fresh folder. Each run has a PowerShell transcript (`docker compose`) and a WSL transcript (`cerebrollm`), copied below as recorded.
 
-Below are the two transcripts as recorded, one per shell, with exit codes. The password is shown as a placeholder. Spaces at the end of lines were removed; nothing else was changed.
+What the transcripts show directly: Docker Engine 29.9.2, Compose v5.6.1, Ubuntu 24.04 (named in the WSL headers), the embedding model `qwen3-embedding:0.6b` (in the `status` output), and every command with its output and exit code. What comes from the operator's setup notes, not from the transcripts: Windows 11 with Docker Desktop, the existing Python virtual environment, the model having been pulled beforehand, the earlier run whose volume the machine still held under the fixed project name `cerebrollm` (see ["Things to know"](../DOCKER.md#things-to-know)), and that both shells took the password from one value.
 
-## PowerShell side
+Edits to the transcripts: the byte-order mark was removed, Windows line endings became LF, spaces at the end of lines were removed from the PowerShell transcripts, and the blank line at the end of three transcripts was dropped. Nothing else was changed.
+
+## Run 1: a new volume under another project name
+
+Differences from the guide:
+
+- `docker compose -p cl-run up -d --wait` in place of `docker compose up -d --wait`, so that the database used a new volume and not the one the earlier run left under the project name `cerebrollm`.
+- `docker compose ps --format '{{.Service}} {{.Status}}'` in place of plain `docker compose ps`.
+- Checks beyond the guide's steps 5 and 6: `search`, `verify`, `index --changed`, and a wrong-password `status`. The wrong-password step was run three times, as the transcript explains.
+
+### PowerShell side
 
 ```
 # Transcript, Windows PowerShell side, tree d47da1e exported to a fresh folder, 2026-12-05T17:31:42.7702698+05:30
@@ -50,7 +60,7 @@ PS> docker compose -p cl-run port db 5432
 [exit 0]
 ```
 
-## WSL side
+### WSL side
 
 ```
 # Transcript, WSL Ubuntu 24.04 side (test user home), from the clone; 2026-12-05T12:02:15Z
@@ -154,11 +164,62 @@ $ CEREBROLLM_PG_PASSWORD=wrong engine/bin/cerebrollm --config ~/cerebrollm.toml 
 psycopg2.OperationalError: connection to server at "127.0.0.1", port 54329 failed: FATAL:  password authentication failed for user "cerebrollm"
 ```
 
+Note on the last command: the transcript shows `out.txt`, but the script wrote the output to a temporary file in another folder, read the last line from it, and removed it afterwards. The exit code and the printed line are what the script observed. The same holds for the two earlier re-runs that name `out.txt`.
+
+## Run 2: the plain startup on an existing volume
+
+Differences from the guide: the machine already held the volume `cerebrollm_cerebrollm-pgdata` from an earlier run, so this run reused it, and the password exported was the one that volume was created with. This is the case "a second clone's `docker compose up` reuses the existing database and the password stored in it" in "Things to know". The commands of guide step 2 ran as written, without `-p`. Only the connection line of `status` was checked from WSL: no files or rule were prepared, and `index`, `search` and `verify` were not repeated. This run does not show a plain `up` on a fresh volume.
+
+### PowerShell side
+
+```
+# Transcript, Windows PowerShell side, plain startup without -p, same exported tree d47da1e, 2026-12-05
+# The machine already holds the volume cerebrollm_cerebrollm-pgdata from an earlier run; the password exported is the one that volume was created with.
+
+PS> $env:CEREBROLLM_PG_PASSWORD = "<the password of the existing volume>"; docker compose up -d --wait
+ Container cerebrollm-db-1 Recreate
+ Container cerebrollm-db-1 Recreated
+ Container cerebrollm-db-1 Starting
+ Container cerebrollm-db-1 Started
+ Container cerebrollm-db-1 Waiting
+ Container cerebrollm-db-1 Healthy
+[exit 0]
+
+PS> docker compose ps
+NAME              IMAGE                                   COMMAND                  SERVICE   CREATED         STATUS                   PORTS
+cerebrollm-db-1   pgvector/pgvector:0.8.7-pg16-bookworm   "docker-entrypoint.s…"   db        8 seconds ago   Up 6 seconds (healthy)   127.0.0.1:54329->5432/tcp
+[exit 0]
+
+PS> docker compose port db 5432
+127.0.0.1:54329
+[exit 0]
+```
+
+### WSL side
+
+```
+# Transcript, WSL Ubuntu 24.04 side (test user home), status against the plainly started database; 2026-12-05
+
+$ cp engine/cerebrollm.toml ~/cerebrollm.toml && sed -i -e "s|^socket_dir = .*|host = \"127.0.0.1\"\npassword_env = \"CEREBROLLM_PG_PASSWORD\"|" -e "s|^state_dir = .*|state_dir = \"~/.cerebrollm-docker\"|" ~/cerebrollm.toml && grep -nE "^(host|password_env|port|state_dir) " ~/cerebrollm.toml
+6:state_dir = "~/.cerebrollm-docker"
+10:host = "127.0.0.1"
+11:password_env = "CEREBROLLM_PG_PASSWORD"
+12:port = 54329
+[exit 0]
+
+$ export CEREBROLLM_PG_PASSWORD="<the same password as on the Windows side>"
+
+$ engine/bin/cerebrollm --config ~/cerebrollm.toml status | tail -1
+postgres connection: tcp 127.0.0.1:54329  user cerebrollm  password from $CEREBROLLM_PG_PASSWORD
+[exit 0]
+```
+
 ## Not run
 
 - Step 3 of the guide (creating the Python environment): an existing environment was used.
 - Step 4 (pulling the models): the models were already present.
+- A plain `docker compose up -d --wait` on a fresh volume.
+- `index`, `search` and `verify` against the database that the plain startup started.
 - A clean machine.
 - Docker Engine on Linux without Docker Desktop.
 - `docker compose down -v` followed by a new password.
-- A plain `docker compose up` without `-p`.

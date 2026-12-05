@@ -82,12 +82,11 @@ class TestShippedConfigIsNotTheSelectedOne(unittest.TestCase):
     def test_the_selected_configuration_is_tcp(self):
         self.assertEqual(config.load().pg_host, "127.0.0.1")   # the setup of these tests is real
 
-    def test_make_and_the_shipped_config_still_describe_a_socket_default(self):
-        cfg = make(host="127.0.0.1", port=5433)
-        self.assertEqual(cfg.pg_host, "127.0.0.1")
-        shipped = config.load(config.DEFAULT_CONFIG)
-        self.assertIsNone(shipped.pg_host)
-        self.assertIn("socket_dir", shipped.pg)
+    def test_make_without_overrides_is_the_shipped_socket_configuration(self):
+        cfg = make()
+        self.assertIsNone(cfg.pg_host)
+        self.assertIn("socket_dir", cfg.pg)
+        self.assertEqual(config.load().pg_host, "127.0.0.1")   # the selected file is TCP, make() did not follow it
 
 
 class TestTcpConfig(unittest.TestCase):
